@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Academic Planner — Claymorphism</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Plus Jakarta Sans', sans-serif; }
+    body {
+      background: linear-gradient(135deg, #e0e7ff 0%, #f3e8ff 40%, #fce7f3 75%, #e0f2fe 100%);
+      background-attachment: fixed;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .clay-card {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(16px);
+      border-radius: 28px;
+      box-shadow: 12px 12px 24px rgba(163, 177, 198, 0.35),
+                  -8px -8px 20px rgba(255, 255, 255, 0.9),
+                  inset 2px 2px 6px rgba(255, 255, 255, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .clay-card:hover {
+      transform: translateY(-4px);
+    }
+    .clay-btn {
+      border-radius: 18px;
+      box-shadow: 6px 6px 14px rgba(100, 116, 139, 0.22),
+                  -4px -4px 10px rgba(255, 255, 255, 0.85),
+                  inset 1px 1px 3px rgba(255, 255, 255, 0.5);
+      transition: all 0.2s ease;
+    }
+    .clay-btn:active {
+      transform: scale(0.96);
+    }
+    .clay-input {
+      background: rgba(248, 250, 252, 0.9);
+      border-radius: 16px;
+      box-shadow: inset 3px 3px 7px rgba(148, 163, 184, 0.25),
+                  inset -3px -3px 7px rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(226, 232, 240, 0.8);
+      outline: none;
+    }
+    .parallax-blob {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(2px);
+      z-index: -1;
+      pointer-events: none;
+      will-change: transform;
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-20">
+
+  <!-- Background Parallax Clay Blobs -->
+  <div class="parallax-blob w-72 h-72 bg-indigo-300/40 top-10 -left-16" data-speed="0.18"></div>
+  <div class="parallax-blob w-96 h-96 bg-pink-300/35 top-72 -right-24" data-speed="-0.14"></div>
+  <div class="parallax-blob w-64 h-64 bg-sky-300/40 bottom-20 left-1/4" data-speed="0.22"></div>
+
+  <!-- Navbar -->
+  <nav class="sticky top-4 z-40 max-w-6xl mx-auto px-4">
+    <div class="clay-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-500 text-white flex items-center justify-center font-extrabold text-lg shadow-lg">S</div>
+        <div>
+          <h1 class="font-extrabold text-lg leading-tight text-slate-800">Smart Academic Planner</h1>
+          <p id="syncBadge" class="text-xs font-semibold text-amber-600">⏳ Memuat database...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="roleBadge" class="px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">Role: Mahasiswa</span>
+        <button onclick="openRoleModal()" class="clay-btn bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-indigo-50">Ganti Role</button>
+        <button id="btnDbModal" onclick="openDbModal()" class="hidden clay-btn bg-indigo-600 text-white px-3.5 py-2 text-xs font-bold hover:bg-indigo-700">Database GAS</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="max-w-6xl mx-auto px-4 mt-10 mb-8 text-center">
+    <div class="clay-card p-8 md:p-10">
+      <span class="inline-block px-4 py-1.5 rounded-full bg-purple-100 text-purple-700 text-xs font-bold mb-4">Realtime Google Sheets • RBAC • Claymorphism</span>
+      <h2 class="text-3xl md:text-5xl font-extrabold text-slate-900 mb-3 tracking-tight">Kelola Jadwal & Tugas Kuliah Tanpa Panik</h2>
+      <p class="text-slate-600 max-w-2xl mx-auto text-sm md:text-base mb-6">Pantau jadwal mata kuliah, ruang kelas, dosen, serta deadline tugas beserta jam pengumpulannya secara realtime dari perangkat mana pun.</p>
+
+      <div class="flex flex-wrap justify-center gap-3">
+        <button onclick="fetchDataFromGAS()" class="clay-btn bg-indigo-600 text-white px-5 py-2.5 text-sm font-bold hover:bg-indigo-700">🔄 Sinkronkan Sekarang</button>
+        <button onclick="exportCSV()" class="clay-btn bg-emerald-500 text-white px-5 py-2.5 text-sm font-bold hover:bg-emerald-600">📄 Export CSV</button>
+        <button onclick="exportExcel()" class="clay-btn bg-teal-600 text-white px-5 py-2.5 text-sm font-bold hover:bg-teal-700">📊 Export Excel (.xlsx)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 space-y-10">
+
+    <!-- Section Jadwal Kuliah -->
+    <section>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h3 class="text-2xl font-extrabold text-slate-800">📚 Jadwal Mata Kuliah</h3>
+          <p class="text-xs text-slate-500 font-medium">Rekap hari, jam, ruang kelas, dan dosen pengampu.</p>
+        </div>
+        <button id="btnAddJadwal" onclick="openJadwalModal()" class="hidden clay-btn bg-indigo-600 text-white px-4 py-2 text-xs font-bold hover:bg-indigo-700">+ Tambah Jadwal</button>
+      </div>
+
+      <div id="jadwalGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Render via JS -->
+      </div>
+    </section>
+
+    <!-- Section Tugas & Deadline -->
+    <section>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h3 class="text-2xl font-extrabold text-slate-800">📝 Tugas & Deadline</h3>
+          <p class="text-xs text-slate-500 font-medium">Centang tugas yang sudah selesai (status otomatis tersinkron).</p>
+        </div>
+        <button id="btnAddTugas" onclick="openTugasModal()" class="hidden clay-btn bg-pink-600 text-white px-4 py-2 text-xs font-bold hover:bg-pink-700">+ Tambah Tugas</button>
+      </div>
+
+      <div id="tugasList" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Render via JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Ganti Role (RBAC) -->
+  <div id="roleModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="clay-card w-full max-w-md p-6">
+      <h3 class="text-xl font-extrabold mb-1">Ganti Role (RBAC)</h3>
+      <p class="text-xs text-slate-500 mb-4">Admin: <code>admin / admin123</code> • Mahasiswa: <code>mahasiswa / mhs123</code></p>
+      <div class="space-y-3">
+        <input id="loginUser" type="text" placeholder="Username (admin / mahasiswa)" class="clay-input w-full px-4 py-2.5 text-sm" />
+        <input id="loginPass" type="password" placeholder="Password" class="clay-input w-full px-4 py-2.5 text-sm" />
+      </div>
+      <div class="flex justify-end gap-2 mt-5">
+        <button onclick="closeModal('roleModal')" class="clay-btn bg-white px-4 py-2 text-xs font-bold">Batal</button>
+        <button onclick="handleLogin()" class="clay-btn bg-indigo-600 text-white px-5 py-2 text-xs font-bold">Masuk</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Database GAS -->
+  <div id="dbModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="clay-card w-full max-w-lg p-6">
+      <h3 class="text-xl font-extrabold mb-1">Pengaturan Database Google Apps Script</h3>
+      <p class="text-xs text-slate-500 mb-4">Masukkan URL Web App berakhiran <code>/exec</code> dari hasil Deploy Apps Script Anda.</p>
+      <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="clay-input w-full px-4 py-2.5 text-sm mb-4" />
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('dbModal')" class="clay-btn bg-white px-4 py-2 text-xs font-bold">Tutup</button>
+        <button onclick="saveGasUrl()" class="clay-btn bg-indigo-600 text-white px-5 py-2 text-xs font-bold">Simpan & Sinkronkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Jadwal -->
+  <div id="jadwalModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="clay-card w-full max-w-md p-6">
+      <h3 class="text-xl font-extrabold mb-4">Tambah Jadwal Kuliah</h3>
+      <form onsubmit="submitJadwal(event)" class="space-y-3">
+        <input id="jMatkul" required placeholder="Nama Mata Kuliah" class="clay-input w-full px-4 py-2.5 text-sm" />
+        <select id="jHari" class="clay-input w-full px-4 py-2.5 text-sm">
+          <option>Senin</option><option>Selasa</option><option>Rabu</option>
+          <option>Kamis</option><option>Jumat</option><option>Sabtu</option>
+        </select>
+        <input id="jJam" required placeholder="Jam (cth: 07:30-10:15)" class="clay-input w-full px-4 py-2.5 text-sm" />
+        <input id="jRuang" required placeholder="Ruang Kelas (cth: E 315)" class="clay-input w-full px-4 py-2.5 text-sm" />
+        <input id="jDosen" required placeholder="Nama Dosen" class="clay-input w-full px-4 py-2.5 text-sm" />
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('jadwalModal')" class="clay-btn bg-white px-4 py-2 text-xs font-bold">Batal</button>
+          <button type="submit" class="clay-btn bg-indigo-600 text-white px-5 py-2 text-xs font-bold">Simpan Jadwal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Tugas -->
+  <div id="tugasModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="clay-card w-full max-w-md p-6">
+      <h3 class="text-xl font-extrabold mb-4">Tambah Tugas Baru</h3>
+      <form onsubmit="submitTugas(event)" class="space-y-3">
+        <input id="tJudul" required placeholder="Judul Tugas" class="clay-input w-full px-4 py-2.5 text-sm" />
+        <input id="tMatkul" required placeholder="Mata Kuliah" class="clay-input w-full px-4 py-2.5 text-sm" />
+        <div class="grid grid-cols-2 gap-3">
+          <input id="tDeadline" type="date" required class="clay-input w-full px-4 py-2.5 text-sm" />
+          <input id="tJam" type="time" required class="clay-input w-full px-4 py-2.5 text-sm" />
+        </div>
+        <textarea id="tCatatan" rows="2" placeholder="Catatan tambahan (opsional)" class="clay-input w-full px-4 py-2.5 text-sm"></textarea>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('tugasModal')" class="clay-btn bg-white px-4 py-2 text-xs font-bold">Batal</button>
+          <button type="submit" class="clay-btn bg-pink-600 text-white px-5 py-2 text-xs font-bold">Simpan Tugas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // WAJIB GANTI DENGAN URL WEB APP (/exec) ANDA AGAR SEMUA DEVICE SINKRON!
+    // =========================================================================
+    const DEFAULT_GAS_URL = 'GANTI_DENGAN_URL_WEB_APP_EXEC_ANDA';
+
+    let gasUrl = localStorage.getItem('sap_gas_url') || (DEFAULT_GAS_URL.startsWith('http') ? DEFAULT_GAS_URL : '');
+    let currentRole = localStorage.getItem('sap_role') || 'mahasiswa';
+    let jadwalData = JSON.parse(localStorage.getItem('sap_jadwal') || '[]');
+    let tugasData = JSON.parse(localStorage.getItem('sap_tugas') || '[]');
+
+    // Animasi Scroll Parallax
+    window.addEventListener('scroll', () => {
+      const scrollY = window.scrollY;
+      document.querySelectorAll('.parallax-blob').forEach(blob => {
+        const speed = parseFloat(blob.getAttribute('data-speed'));
+        blob.style.transform = `translateY(${scrollY * speed}px)`;
+      });
+    });
+
+    // Update UI RBAC
+    function applyRoleUI() {
+      const isAdmin = currentRole === 'admin';
+      document.getElementById('roleBadge').textContent = `Role: ${isAdmin ? 'Admin' : 'Mahasiswa'}`;
+      document.getElementById('roleBadge').className = isAdmin
+        ? 'px-3 py-1.5 rounded-full text-xs font-bold bg-pink-100 text-pink-700'
+        : 'px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700';
+
+      document.getElementById('btnDbModal').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btnAddJadwal').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btnAddTugas').classList.toggle('hidden', !isAdmin);
+      renderAll();
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function openRoleModal() { openModal('roleModal'); }
+    function openDbModal() {
+      document.getElementById('gasUrlInput').value = gasUrl;
+      openModal('dbModal');
+    }
+    function openJadwalModal() { openModal('jadwalModal'); }
+    function openTugasModal() { openModal('tugasModal'); }
+
+    function handleLogin() {
+      const u = document.getElementById('loginUser').value.trim();
+      const p = document.getElementById('loginPass').value.trim();
+      if (u === 'admin' && p === 'admin123') {
+        currentRole = 'admin';
+      } else if (u === 'mahasiswa' && p === 'mhs123') {
+        currentRole = 'mahasiswa';
+      } else {
+        alert('Username atau password salah!\nAdmin: admin / admin123\nMahasiswa: mahasiswa / mhs123');
+        return;
+      }
+      localStorage.setItem('sap_role', currentRole);
+      closeModal('roleModal');
+      applyRoleUI();
+    }
+
+    function saveGasUrl() {
+      const url = document.getElementById('gasUrlInput').value.trim();
+      if (!url.startsWith('https://script.google.com/')) {
+        alert('Masukkan URL Google Apps Script Web App (/exec) yang valid!');
+        return;
+      }
+      gasUrl = url;
+      localStorage.setItem('sap_gas_url', gasUrl);
+      closeModal('dbModal');
+      fetchDataFromGAS();
+    }
+
+    function setSyncBadge(text, colorClass) {
+      const el = document.getElementById('syncBadge');
+      el.textContent = text;
+      el.className = `text-xs font-semibold ${colorClass}`;
+    }
+
+    // Fetch Realtime dari Google Apps Script
+    async function fetchDataFromGAS() {
+      if (!gasUrl) {
+        setSyncBadge('⚪ Mode Lokal (Isi DEFAULT_GAS_URL)', 'text-slate-500');
+        renderAll();
+        return;
+      }
+      setSyncBadge('🔄 Menyinkronkan dengan Google Sheets...', 'text-indigo-600');
+      try {
+        const res = await fetch(gasUrl);
+        const data = await res.json();
+        if (data.status === 'success') {
+          jadwalData = data.jadwal || [];
+          tugasData = data.tugas || [];
+          localStorage.setItem('sap_jadwal', JSON.stringify(jadwalData));
+          localStorage.setItem('sap_tugas', JSON.stringify(tugasData));
+          setSyncBadge('🟢 Tersinkron Realtime (Google Sheets)', 'text-emerald-600');
+          renderAll();
+        } else {
+          setSyncBadge('🔴 Gagal: ' + (data.message || 'Error API'), 'text-red-600');
+        }
+      } catch (err) {
+        setSyncBadge('🔴 Gagal terhubung (Cek Deploy: Anyone)', 'text-red-600');
+      }
+    }
+
+    async function postToGAS(payload) {
+      if (!gasUrl) return;
+      try {
+        await fetch(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ ...payload, role: currentRole })
+        });
+      } catch (err) {
+        console.error('GAS POST Error:', err);
+      }
+    }
+
+    // CRUD Jadwal
+    async function submitJadwal(e) {
+      e.preventDefault();
+      const item = {
+        id: 'j' + Date.now(),
+        matkul: document.getElementById('jMatkul').value.trim(),
+        hari: document.getElementById('jHari').value,
+        jam: document.getElementById('jJam').value.trim(),
+        ruang: document.getElementById('jRuang').value.trim(),
+        dosen: document.getElementById('jDosen').value.trim()
+      };
+      jadwalData.push(item);
+      localStorage.setItem('sap_jadwal', JSON.stringify(jadwalData));
+      closeModal('jadwalModal');
+      e.target.reset();
+      renderAll();
+      await postToGAS({ action: 'addJadwal', data: item });
+    }
+
+    async function deleteJadwal(id) {
+      if (!confirm('Hapus jadwal ini?')) return;
+      jadwalData = jadwalData.filter(x => String(x.id) !== String(id));
+      localStorage.setItem('sap_jadwal', JSON.stringify(jadwalData));
+      renderAll();
+      await postToGAS({ action: 'deleteJadwal', id });
+    }
+
+    // CRUD Tugas
+    async function submitTugas(e) {
+      e.preventDefault();
+      const item = {
+        id: 't' + Date.now(),
+        judul: document.getElementById('tJudul').value.trim(),
+        matkul: document.getElementById('tMatkul').value.trim(),
+        deadline: document.getElementById('tDeadline').value,
+        jam: document.getElementById('tJam').value,
+        status: 'Belum',
+        catatan: document.getElementById('tCatatan').value.trim()
+      };
+      tugasData.push(item);
+      localStorage.setItem('sap_tugas', JSON.stringify(tugasData));
+      closeModal('tugasModal');
+      e.target.reset();
+      renderAll();
+      await postToGAS({ action: 'addTugas', data: item });
+    }
+
+    async function toggleTugas(id) {
+      const target = tugasData.find(x => String(x.id) === String(id));
+      if (!target) return;
+      target.status = target.status === 'Selesai' ? 'Belum' : 'Selesai';
+      localStorage.setItem('sap_tugas', JSON.stringify(tugasData));
+      renderAll();
+      await postToGAS({ action: 'updateTugasStatus', id, status: target.status });
+    }
+
+    async function deleteTugas(id) {
+      if (!confirm('Hapus tugas ini?')) return;
+      tugasData = tugasData.filter(x => String(x.id) !== String(id));
+      localStorage.setItem('sap_tugas', JSON.stringify(tugasData));
+      renderAll();
+      await postToGAS({ action: 'deleteTugas', id });
+    }
+
+    // Render UI
+    function renderAll() {
+      const isAdmin = currentRole === 'admin';
+      const jGrid = document.getElementById('jadwalGrid');
+      jGrid.innerHTML = jadwalData.length === 0
+        ? `<div class="clay-card p-6 col-span-full text-center text-sm text-slate-500">Belum ada data jadwal kuliah.</div>`
+        : jadwalData.map(j => `
+          <div class="clay-card p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold">${j.hari}</span>
+                <span class="text-xs font-bold text-slate-500">🕒 ${j.jam}</span>
+              </div>
+              <h4 class="font-extrabold text-lg text-slate-800 mb-1">${j.matkul}</h4>
+              <p class="text-xs text-slate-600 font-medium">📍 Ruang: <b>${j.ruang}</b></p>
+              <p class="text-xs text-slate-600 font-medium mt-0.5">👨‍🏫 Dosen: ${j.dosen}</p>
+            </div>
+            ${isAdmin ? `<button onclick="deleteJadwal('${j.id}')" class="mt-4 text-xs font-bold text-red-500 hover:text-red-700 self-end">Hapus</button>` : ''}
+          </div>
+        `).join('');
+
+      const tList = document.getElementById('tugasList');
+      tList.innerHTML = tugasData.length === 0
+        ? `<div class="clay-card p-6 col-span-full text-center text-sm text-slate-500">Belum ada daftar tugas.</div>`
+        : tugasData.map(t => {
+          const done = t.status === 'Selesai';
+          return `
+            <div class="clay-card p-5 flex items-start justify-between gap-3 ${done ? 'opacity-75' : ''}">
+              <div class="flex items-start gap-3">
+                <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleTugas('${t.id}')" class="mt-1 w-5 h-5 accent-indigo-600 cursor-pointer" />
+                <div>
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${done ? 'bg-emerald-100 text-emerald-700' : 'bg-pink-100 text-pink-700'}">${t.matkul}</span>
+                  <h4 class="font-extrabold text-base mt-1 ${done ? 'line-through text-slate-500' : 'text-slate-800'}">${t.judul}</h4>
+                  <p class="text-xs text-slate-600 font-semibold mt-1">⏰ Deadline: ${t.deadline} ${t.jam ? 'pukul ' + t.jam : ''}</p>
+                  ${t.catatan ? `<p class="text-xs text-slate-500 mt-1">${t.catatan}</p>` : ''}
+                </div>
+              </div>
+              ${isAdmin ? `<button onclick="deleteTugas('${t.id}')" class="text-xs font-bold text-red-500 hover:text-red-700">Hapus</button>` : ''}
+            </div>
+          `;
+        }).join('');
+    }
+
+    // Export CSV
+    function exportCSV() {
+      let csv = 'TIPE,NAMA/JUDUL,MATKUL/HARI,JAM/DEADLINE,RUANG/STATUS,DOSEN/CATATAN\n';
+      jadwalData.forEach(j => csv += `JADWAL,"${j.matkul}","${j.hari}","${j.jam}","${j.ruang}","${j.dosen}"\n`);
+      tugasData.forEach(t => csv += `TUGAS,"${t.judul}","${t.matkul}","${t.deadline} ${t.jam || ''}","${t.status}","${t.catatan || ''}"\n`);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'Smart_Academic_Planner.csv';
+      a.click();
+    }
+
+    // Export Excel (.xlsx)
+    function exportExcel() {
+      const wb = XLSX.utils.book_new();
+      const wsJadwal = XLSX.utils.json_to_sheet(jadwalData);
+      const wsTugas = XLSX.utils.json_to_sheet(tugasData);
+      XLSX.utils.book_append_sheet(wb, wsJadwal, 'Jadwal');
+      XLSX.utils.book_append_sheet(wb, wsTugas, 'Tugas');
+      XLSX.writeFile(wb, 'Smart_Academic_Planner.xlsx');
+    }
+
+    // Init
+    applyRoleUI();
+    fetchDataFromGAS();
+  </script>
+</body>
+</html>
